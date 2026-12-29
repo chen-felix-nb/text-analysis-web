@@ -72,7 +72,14 @@ def chart(kind, data, selected=None):  # data=[(词,词频),...] selected=表格
 
 st.set_page_config(page_title="交互式文本分析", layout="wide")
 # 压缩页面上下间距，让图和表同屏不用滚
-st.markdown("<style>.block-container{padding-top:2.2rem;padding-bottom:0}h1{font-size:1.6rem!important;padding:0!important}h3{font-size:1.1rem!important;padding:0.2rem 0!important}</style>", unsafe_allow_html=True)
+# 字体栈指定微软雅黑/宋体，机房电脑缺默认字体时标题汉字也能正常显示
+st.markdown("""<style>
+html,body,h1,h2,h3,p,button,input,select,textarea,label{
+  font-family:"Microsoft YaHei","微软雅黑",SimSun,"宋体","PingFang SC","Noto Sans CJK SC",sans-serif!important}
+.block-container{padding-top:2.2rem;padding-bottom:0}
+h1{font-size:1.6rem!important;padding:0!important}
+h3{font-size:1.1rem!important;padding:0.2rem 0!important}
+</style>""", unsafe_allow_html=True)
 st.title("交互式文本分析 Web 应用")
 col_url, col_btn = st.columns([6, 1])
 with col_url:
