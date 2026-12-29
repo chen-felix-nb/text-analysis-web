@@ -70,7 +70,7 @@ def chart(kind, data, selected=None):  # data=[(词,词频),...] selected=表格
                       legend_opts=opts.LegendOpts(pos_bottom="0%", pos_left="center", type_="scroll"))
     return c
 
-st.set_page_config(page_title="交互式文本分析", layout="wide")
+st.set_page_config(page_title="Interactive Text Analysis", layout="wide")
 # 压缩页面上下间距，让图和表同屏不用滚
 # 字体栈指定微软雅黑/宋体，机房电脑缺默认字体时标题汉字也能正常显示
 st.markdown("""<style>
@@ -80,7 +80,8 @@ html,body,h1,h2,h3,p,button,input,select,textarea,label{
 h1{font-size:1.6rem!important;padding:0!important}
 h3{font-size:1.1rem!important;padding:0.2rem 0!important}
 </style>""", unsafe_allow_html=True)
-st.title("交互式文本分析 Web 应用")
+# 标题用英文：机房电脑缺粗体中文字体，中文大标题字形异常，英文标题任何电脑都正常
+st.title("Interactive Text Analysis")
 col_url, col_btn = st.columns([6, 1])
 with col_url:
     url = st.text_input("文章 URL", "https://www.chinanews.com.cn/", label_visibility="collapsed")
