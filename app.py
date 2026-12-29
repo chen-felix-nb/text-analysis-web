@@ -33,10 +33,20 @@ def chart(kind, data, selected=None):  # data=[(词,词频),...] selected=表格
         c = WordCloud(); c.add("", data, word_size_range=[14, 70])
     elif kind == "饼图":
         c = Pie()
-        items = [opts.PieItem(name=w, value=n, is_selected=(w == selected)) for w, n in data]
-        c.add("", items, center=["50%", "42%"], radius=["0%", "62%"])
-        c.set_series_opts(label_opts=opts.LabelOpts(formatter="{b}: {c}"),
-                          emphasis_opts=opts.EmphasisOpts(is_scale=True))
+        # 选中扇区弹出(selected)+不透明，其他扇区变淡，突出效果一眼可见
+        items = [opts.PieItem(
+            name=w, value=n, is_selected=(w == selected),
+            itemstyle_opts=opts.ItemStyleOpts(
+                opacity=1 if (selected is None or w == selected) else 0.18,
+                border_color="#fff", border_width=3 if w == selected else 1),
+            label_opts=opts.LabelOpts(
+                formatter="{b}: {c}", font_size=16 if w == selected else 12,
+                font_weight="bold" if w == selected else "normal"),
+        ) for w, n in data]
+        # selected_mode 必须开，否则 is_selected 不生效、扇区不会弹出
+        c.add("", items, center=["50%", "42%"], radius=["0%", "62%"],
+              selected_mode="single", selected_offset=28)
+        c.set_series_opts(emphasis_opts=opts.EmphasisOpts(is_scale=True))
     elif kind == "漏斗图":
         c = Funnel(); c.add("", data)
     elif kind == "雷达图":
@@ -70,11 +80,12 @@ if "counter" in st.session_state:
         st.warning("过滤后没词了，把最低词频调小")
     else:
         chart_box = st.empty()  # 先占位，拿到表格点选后再画图联动
-        st.subheader(f"词频排名前 {len(data)}（点一行，饼图对应扇区突出）")
+        st.subheader(f"词频排名前 {len(data)}")
         df = pd.DataFrame(data, columns=["词汇", "词频"]); df.index += 1
+        # 点单元格直接选中（无打勾框），饼图对应扇区突出
         event = st.dataframe(df, use_container_width=True,
-                             on_select="rerun", selection_mode="single-row", key="word_table")
-        rows = event.selection.rows if event and event.selection else []
-        selected = data[rows[0]][0] if rows else None
+                             on_select="rerun", selection_mode="single-cell", key="word_table")
+        cells = event.selection.cells if event and event.selection else []
+        selected = data[cells[0][0]][0] if cells else None
         with chart_box:
             components.html(chart(kind, data, selected).render_embed(), height=560)
