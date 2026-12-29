@@ -124,7 +124,4 @@ if "counter" in st.session_state:
         cells = event.selection.cells if event and event.selection else []
         selected = data[cells[0][0]][0] if cells else None
         with col_chart:
-            if selected:
-                n = dict(data)[selected]
-                st.info(f"已选中「{selected}」：{n} 次，占 {n/total:.1%}，图中已突出显示")
             components.html(chart(kind, data, selected).render_embed(), height=440)
