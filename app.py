@@ -33,7 +33,12 @@ def chart(kind, data, selected=None):  # data=[(词,词频),...] selected=表格
         c = WordCloud(); c.add("", data, word_size_range=[14, 70])
     elif kind == "饼图":
         c = Pie()
-        # 选中扇区弹出(selected)+不透明，其他扇区变淡，突出效果一眼可见
+        # 【联动突出】selected 是表格里点选的词（没点时为 None）
+        # 每个扇区单独建 PieItem，才能给单个扇区设置不同的样式：
+        #   is_selected：这个扇区是不是被选中的那个，是就往外弹出
+        #   opacity（不透明度）：选中扇区=1 完全不透明；其他扇区=0.18 变淡
+        #                        没点选时全部=1，饼图正常显示
+        #   border_width / font_size / font_weight：选中扇区白边更粗、标签更大更粗
         items = [opts.PieItem(
             name=w, value=n, is_selected=(w == selected),
             itemstyle_opts=opts.ItemStyleOpts(
@@ -43,9 +48,12 @@ def chart(kind, data, selected=None):  # data=[(词,词频),...] selected=表格
                 formatter="{b}: {c}", font_size=16 if w == selected else 12,
                 font_weight="bold" if w == selected else "normal"),
         ) for w, n in data]
-        # selected_mode 必须开，否则 is_selected 不生效、扇区不会弹出
+        # selected_mode="single"：开启"单选扇区"模式（一次只能选中一个）
+        # 这是关键开关——不开它，上面 is_selected 写了也不生效，扇区不会弹出
+        # selected_offset=28：选中扇区往外弹出的距离（像素），越大弹得越明显
         c.add("", items, center=["50%", "42%"], radius=["0%", "62%"],
               selected_mode="single", selected_offset=28)
+        # emphasis：鼠标悬停到扇区上时扇区放大（is_scale），多一层交互反馈
         c.set_series_opts(emphasis_opts=opts.EmphasisOpts(is_scale=True))
     elif kind == "漏斗图":
         c = Funnel(); c.add("", data)
@@ -62,12 +70,19 @@ def chart(kind, data, selected=None):  # data=[(词,词频),...] selected=表格
                       legend_opts=opts.LegendOpts(pos_bottom="0%", pos_left="center", type_="scroll"))
     return c
 
+st.set_page_config(page_title="交互式文本分析", layout="wide")
+# 压缩页面上下间距，让图和表同屏不用滚
+st.markdown("<style>.block-container{padding-top:2.2rem;padding-bottom:0}h1{font-size:1.6rem!important;padding:0!important}h3{font-size:1.1rem!important;padding:0.2rem 0!important}</style>", unsafe_allow_html=True)
 st.title("交互式文本分析 Web 应用")
-url = st.text_input("文章 URL", "https://www.chinanews.com.cn/")
+col_url, col_btn = st.columns([6, 1])
+with col_url:
+    url = st.text_input("文章 URL", "https://www.chinanews.com.cn/", label_visibility="collapsed")
+with col_btn:
+    go = st.button("开始分析", use_container_width=True)
 kind = st.sidebar.selectbox("选择图型", ["词云图","柱状图","折线图","饼图","散点图","雷达图","漏斗图"])
 min_freq = st.sidebar.slider("过滤低频词（词频至少）", 1, 20, 2)
 
-if st.button("开始分析") or "counter" not in st.session_state:
+if go or "counter" not in st.session_state:
     try:
         with st.spinner("抓取并分词中..."):
             st.session_state.counter = count(fetch(url))
@@ -79,13 +94,37 @@ if "counter" in st.session_state:
     if not data:
         st.warning("过滤后没词了，把最低词频调小")
     else:
-        chart_box = st.empty()  # 先占位，拿到表格点选后再画图联动
-        st.subheader(f"词频排名前 {len(data)}")
-        df = pd.DataFrame(data, columns=["词汇", "词频"]); df.index += 1
-        # 点单元格直接选中（无打勾框），饼图对应扇区突出
-        event = st.dataframe(df, use_container_width=True,
-                             on_select="rerun", selection_mode="single-cell", key="word_table")
+        # 图先占个位置（st.empty），等下面表格点选结果出来后再把图画进去，
+        # 这样页面上图在上、表在下，但画图时已经知道用户点了哪个词
+        # 左右分栏：左边图、右边表，同屏可见，点词不用上下滚
+        total = sum(st.session_state.counter.values())
+        m1, m2, m3 = st.columns(3)
+        m1.metric("总词数", total); m2.metric("不同词汇", len(st.session_state.counter))
+        m3.metric("最高频词", f"{data[0][0]}（{data[0][1]}次）")
+        col_chart, col_table = st.columns([3, 1.6])
+        df = pd.DataFrame({"排名": range(1, len(data)+1), "词汇": [w for w, c in data],
+                           "词频": [c for w, c in data], "占比": [c/total*100 for w, c in data]})
+        # selection_mode="single-cell"：点表格任意一个单元格就选中
+        #   （不用打勾框，直接点那一行就行）
+        # on_select="rerun"：点选后页面自动重新运行一遍，
+        #   新一轮就能根据选中的词重画饼图，实现表格→饼图联动
+        with col_table:
+            st.subheader(f"词频排名前 {len(data)}")
+            # row_height=28 行高压小、height 固定，20 行一屏放下
+            event = st.dataframe(df, use_container_width=True, height=390, row_height=26, hide_index=True,
+                                 column_config={"排名": st.column_config.NumberColumn(width=45),
+                                                "词汇": st.column_config.TextColumn(width=80),
+                                                "词频": st.column_config.NumberColumn(width=55),
+                                                "占比": st.column_config.ProgressColumn(format="%.1f%%", min_value=0, max_value=max(c/total*100 for w, c in data))},
+                                 on_select="rerun", selection_mode="single-cell", key="word_table")
+            st.download_button("下载词频 CSV", df.to_csv(index=False).encode("utf-8-sig"),
+                               "word-frequency.csv", "text/csv", use_container_width=True)
+        # event.selection.cells 是点选的单元格列表，格式 [(行号, 列名), ...]
+        # 取第一个的行号，到 data 里找出对应的词，传给饼图做突出显示
         cells = event.selection.cells if event and event.selection else []
         selected = data[cells[0][0]][0] if cells else None
-        with chart_box:
-            components.html(chart(kind, data, selected).render_embed(), height=560)
+        with col_chart:
+            if selected:
+                n = dict(data)[selected]
+                st.info(f"已选中「{selected}」：{n} 次，占 {n/total:.1%}，图中已突出显示")
+            components.html(chart(kind, data, selected).render_embed(), height=440)
