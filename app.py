@@ -27,13 +27,16 @@ def count(text):  # jieba分词统计词频
     words = [w for w in words if len(w) >= 2 and w not in STOP and not w.isdigit()]
     return Counter(words)
 
-def chart(kind, data):  # data=[(词,词频),...]
+def chart(kind, data, selected=None):  # data=[(词,词频),...] selected=表格点选的词
     words, counts = [w for w, c in data], [c for w, c in data]
     if kind == "词云图":
         c = WordCloud(); c.add("", data, word_size_range=[14, 70])
     elif kind == "饼图":
-        c = Pie(); c.add("", data)
-        c.set_series_opts(label_opts=opts.LabelOpts(formatter="{b}: {c}"))
+        c = Pie()
+        items = [opts.PieItem(name=w, value=n, is_selected=(w == selected)) for w, n in data]
+        c.add("", items, center=["50%", "42%"], radius=["0%", "62%"])
+        c.set_series_opts(label_opts=opts.LabelOpts(formatter="{b}: {c}"),
+                          emphasis_opts=opts.EmphasisOpts(is_scale=True))
     elif kind == "漏斗图":
         c = Funnel(); c.add("", data)
     elif kind == "雷达图":
@@ -44,7 +47,9 @@ def chart(kind, data):  # data=[(词,词频),...]
         c = {"柱状图": Bar, "折线图": Line, "散点图": Scatter}[kind]()
         c.add_xaxis(words); c.add_yaxis("词频", counts)
         c.set_global_opts(xaxis_opts=opts.AxisOpts(axislabel_opts=opts.LabelOpts(rotate=30)))
-    c.set_global_opts(title_opts=opts.TitleOpts(title="词频" + kind))
+    # 标题在左上、图例移到下方滚动显示，避免标题与图例重叠
+    c.set_global_opts(title_opts=opts.TitleOpts(title="词频" + kind, pos_top="2%", pos_left="2%"),
+                      legend_opts=opts.LegendOpts(pos_bottom="0%", pos_left="center", type_="scroll"))
     return c
 
 st.title("交互式文本分析 Web 应用")
@@ -64,7 +69,12 @@ if "counter" in st.session_state:
     if not data:
         st.warning("过滤后没词了，把最低词频调小")
     else:
-        components.html(chart(kind, data).render_embed(), height=520)
-        st.subheader(f"词频排名前 {len(data)}")
+        chart_box = st.empty()  # 先占位，拿到表格点选后再画图联动
+        st.subheader(f"词频排名前 {len(data)}（点一行，饼图对应扇区突出）")
         df = pd.DataFrame(data, columns=["词汇", "词频"]); df.index += 1
-        st.dataframe(df, use_container_width=True)
+        event = st.dataframe(df, use_container_width=True,
+                             on_select="rerun", selection_mode="single-row", key="word_table")
+        rows = event.selection.rows if event and event.selection else []
+        selected = data[rows[0]][0] if rows else None
+        with chart_box:
+            components.html(chart(kind, data, selected).render_embed(), height=560)
